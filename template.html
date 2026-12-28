@@ -80,6 +80,14 @@
   /* Janelas (modais) */
   .fundo { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 10; }
   .fundo.aberto { display: flex; }
+  .btnAcessos { padding: 1px 6px; font-size: 11px; margin-left: 6px; vertical-align: 1px; }
+  #jAcessos .janela { width: min(640px, 94vw); }
+  .tabAcessos { width: 100%; border-collapse: collapse; margin: 4px 0 14px; font-size: 13px; }
+  .tabAcessos td { padding: 5px 6px; border-bottom: 1px solid var(--borda); }
+  .tabAcessos td.nv { width: 90px; font-weight: 600; }
+  .nv-admin { color: var(--vermelho); } .nv-maintain, .nv-write { color: var(--verde); } .nv-triage { color: var(--ambar); } .nv-read { color: var(--texto2); }
+  .origem { display: inline-block; font-size: 11px; padding: 1px 6px; margin: 1px 3px 1px 0; border-radius: 6px; background: var(--cinza-bg); color: var(--texto2); }
+  #jAcessos h3 { font-size: 13px; margin: 10px 0 2px; color: var(--texto2); font-weight: 600; }
   .janela { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 18px; width: min(520px, 92vw); max-height: 85vh; overflow: auto; }
   .janela h2 { font-size: 16px; font-weight: 600; margin: 0 0 12px; }
   .janela .linha { display: flex; gap: 8px; margin: 4px 0 8px; }
@@ -192,6 +200,19 @@
   </div>
 </div>
 
+<!-- Janela: acessos do repositório (só consulta) -->
+<div class="fundo" id="jAcessos">
+  <div class="janela">
+    <h2 id="jAcessosTitulo"></h2>
+    <div class="linha"><input type="text" id="jAcessosFiltro"></div>
+    <div id="jAcessosCorpo"></div>
+    <div class="rodape">
+      <button id="jAcessosAtualizar" data-t="atualizar_acessos"></button>
+      <button data-fechar data-t="fechar"></button>
+    </div>
+  </div>
+</div>
+
 <!-- Janela: aplicar revisão -->
 <div class="fundo" id="jAplicar">
   <div class="janela">
@@ -243,6 +264,12 @@ const TEXTOS = {
     resumo_transferir: "Transfer to {org} ({n}) — leaves your account; local clones get the new remote",
     devolver: "Bring back", devolver_dica: "Bring back from {org} to your account ({u})", acao_devolver: "bring back",
     resumo_devolver: "Bring back to {u} ({n}) — leaves {org}; local clones get the new remote",
+    acessos: "Access", acessos_dica: "See who can access this repository and with which role",
+    acessos_titulo: "Access — {id}", acessos_carregando: "Reading from GitHub…", filtrar_usuario: "Filter user…",
+    acessos_pessoas: "People ({n})", acessos_times: "Teams ({n})", acessos_ninguem: "No one matches the filter.",
+    acessos_sem_times: "No team has access.", atualizar_acessos: "Refresh", erro_acessos: "Could not read the access list: ",
+    origem_dono: "account owner", origem_owner: "org owner", origem_direto: "direct", origem_base: "base permission", origem_time: "team {t}",
+    acessos_legenda: "Role = final level (adds up base permission, teams, direct access and owner). Read-only: nothing is changed here.",
     todos_donos: "All owners", transferir_ou_devolver: "Transfer or bring back", card_dica: "Click to list them", mostrando: "<b>{n}</b> of {total}", nada_marcado: "Nothing marked. Mark repositories in the Status column first.",
     dev_liberar: "Allow dev", dev_on: "dev: Write ✔", dev_marcado: "Allow dev (pending)", dev_tirar: "Remove dev (pending)",
     dev_dica_liberar: "Mark to give Write to team {t} on Apply review",
@@ -282,6 +309,12 @@ const TEXTOS = {
     resumo_transferir: "Transferir para {org} ({n}) — sai da sua conta; os clones locais recebem o remote novo",
     devolver: "Devolver", devolver_dica: "Trazer de {org} de volta para a sua conta ({u})", acao_devolver: "devolver",
     resumo_devolver: "Devolver para {u} ({n}) — sai de {org}; os clones locais recebem o remote novo",
+    acessos: "Acessos", acessos_dica: "Ver quem acessa este repositório e com qual nível",
+    acessos_titulo: "Acessos — {id}", acessos_carregando: "Lendo do GitHub…", filtrar_usuario: "Filtrar usuário…",
+    acessos_pessoas: "Pessoas ({n})", acessos_times: "Times ({n})", acessos_ninguem: "Ninguém corresponde ao filtro.",
+    acessos_sem_times: "Nenhum time tem acesso.", atualizar_acessos: "Atualizar", erro_acessos: "Não foi possível ler os acessos: ",
+    origem_dono: "dono da conta", origem_owner: "owner da org.", origem_direto: "direto", origem_base: "permissão base", origem_time: "time {t}",
+    acessos_legenda: "Nível = nível final (soma permissão base, times, acesso direto e owner). Só consulta: nada é alterado aqui.",
     todos_donos: "Todos os donos", transferir_ou_devolver: "Transferir ou devolver", card_dica: "Clique para listar", mostrando: "<b>{n}</b> de {total}", nada_marcado: "Nada marcado. Marque antes os repositórios na coluna Status.",
     dev_liberar: "Liberar p/ dev", dev_on: "dev: Write ✔", dev_marcado: "Liberar p/ dev (pendente)", dev_tirar: "Tirar do dev (pendente)",
     dev_dica_liberar: "Marcar para dar Write ao time {t} no Aplicar revisão",
@@ -524,6 +557,7 @@ function desenhar() {
     <tr data-id="${esc(r.id)}">
       <td>
         ${r.privado ? "🔒 " : ""}${r.dono !== DADOS.usuario ? `<span class="dono">${esc(r.dono)}/</span>` : ""}<a href="${esc(r.url)}" target="_blank">${esc(r.nome)}</a>
+        ${SERVIDOR ? `<button class="btnAcessos" title="${esc(t("acessos_dica"))}">${t("acessos")}</button>` : ""}
         ${r.arquivado ? `<span class="tag">${t("tag_arquivado")}</span>` : ""}
         ${r.descricao ? `<div class="desc">${esc(r.descricao)}</div>` : ""}
       </td>
@@ -553,6 +587,7 @@ $("corpo").addEventListener("click", e => {
     guardarRascunho(); desenhar();
   }
   if (e.target.closest(".btnClonar")) abrirClonar(repoDaLinha(e.target));
+  if (e.target.closest(".btnAcessos")) abrirAcessos(repoDaLinha(e.target));
   const bd = e.target.closest(".btnDesarquivar");
   if (bd) desarquivar(bd, repoDaLinha(bd));
   const bv = e.target.closest(".btnDev");
@@ -635,6 +670,55 @@ document.querySelectorAll(".card[data-card]").forEach(card => card.addEventListe
 // Fechar janelas
 document.querySelectorAll("[data-fechar]").forEach(b =>
   b.addEventListener("click", () => b.closest(".fundo").classList.remove("aberto")));
+
+// ---------- Acessos (só consulta) ----------
+let acessosRepo = null, acessosDados = null;
+const rotuloOrigem = o => o.startsWith("time:") ? t("origem_time", { t: o.slice(5) }) : t("origem_" + o);
+
+function desenharAcessos() {
+  if (!acessosDados) return;
+  const filtro = $("jAcessosFiltro").value.trim().toLowerCase();
+  const pessoas = acessosDados.pessoas.filter(p => p.login.toLowerCase().includes(filtro));
+  const linhasPessoas = pessoas.map(p => `<tr>
+      <td><a href="https://github.com/${esc(p.login)}" target="_blank">${esc(p.login)}</a></td>
+      <td class="nv nv-${esc(p.nivel)}">${esc(p.nivel || "—")}</td>
+      <td>${p.origem.map(o => `<span class="origem">${esc(rotuloOrigem(o))}</span>`).join("")}</td></tr>`).join("");
+  const linhasTimes = acessosDados.times.map(x => `<tr>
+      <td>${esc(x.nome)}</td><td class="nv nv-${esc(x.nivel)}">${esc(x.nivel)}</td><td></td></tr>`).join("");
+  $("jAcessosCorpo").innerHTML =
+    `<h3>${t("acessos_pessoas", { n: pessoas.length })}</h3>`
+    + (pessoas.length ? `<table class="tabAcessos">${linhasPessoas}</table>` : `<div class="sub">${t("acessos_ninguem")}</div>`)
+    + (filtro ? "" : `<h3>${t("acessos_times", { n: acessosDados.times.length })}</h3>`
+        + (acessosDados.times.length ? `<table class="tabAcessos">${linhasTimes}</table>` : `<div class="sub">${t("acessos_sem_times")}</div>`))
+    + `<div class="sub" style="margin-top:6px">${t("acessos_legenda")}</div>`;
+}
+
+async function carregarAcessos() {
+  acessosDados = null;
+  $("jAcessosCorpo").innerHTML = `<div class="sub">${t("acessos_carregando")}</div>`;
+  $("jAcessosAtualizar").disabled = true;
+  try {
+    const res = await api("/api/acessos", { id: acessosRepo.id });
+    if (!res.ok) throw new Error(res.msg);
+    acessosDados = res;
+    desenharAcessos();
+  } catch (e) {
+    $("jAcessosCorpo").innerHTML = `<div class="erro">${esc(t("erro_acessos") + e.message)}</div>`;
+  }
+  $("jAcessosAtualizar").disabled = false;
+}
+
+function abrirAcessos(r) {
+  acessosRepo = r;
+  $("jAcessosTitulo").textContent = t("acessos_titulo", { id: r.id });
+  $("jAcessosFiltro").value = "";
+  $("jAcessosFiltro").placeholder = t("filtrar_usuario");
+  $("jAcessos").classList.add("aberto");
+  $("jAcessosFiltro").focus();
+  carregarAcessos();
+}
+$("jAcessosFiltro").addEventListener("input", desenharAcessos);
+$("jAcessosAtualizar").addEventListener("click", carregarAcessos);
 
 // ---------- Clonar ----------
 let repoClonar = null;

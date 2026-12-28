@@ -20,6 +20,7 @@ Feito só com a biblioteca padrão do Python e o [GitHub CLI](https://cli.github
 - **Devolver** um repositório da organização para a sua conta (ex.: transferência indevida)
 - **Liberar p/ dev**: um clique dá Write a um time (ex.: `dev`) num repositório da organização — outro clique tira
 - Os repositórios da organização de destino sempre aparecem na lista; dá para filtrar por dono
+- Botão **Acessos**: quem acessa cada repositório, com o nível final (`read`…`admin`) e de onde ele vem (direto, time, owner da organização, permissão base) — com filtro por usuário. Só consulta
 - **Relatório em HTML** do que foi excluído, arquivado, transferido, devolvido e clonado, refletindo a situação atual (ex.: "pasta removida", "desarquivado em ...")
 - Interface e relatórios em **inglês** ou **português (Brasil)**, trocando com um clique nas bandeiras
 - Funciona em **Windows, macOS e Linux**

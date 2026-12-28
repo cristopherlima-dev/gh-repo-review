@@ -22,6 +22,7 @@ Built with Python's standard library and the official [GitHub CLI](https://cli.g
 - **Bring back** a repository from the organization to your account (e.g. a transfer by mistake)
 - **Allow dev**: one click gives Write to a team (e.g. `dev`) on an organization repository — click again to remove it
 - Repositories of the organization you transfer to are always listed; filter by owner
+- **Access** button: who can access each repository, with the final role (`read`…`admin`) and where it comes from (direct, team, org owner, base permission) — with a user filter. Read-only
 - **HTML report** of what was deleted, archived, transferred, brought back and cloned, reflecting the current state (e.g. "folder removed", "unarchived on ...")
 - Interface and reports in **English** or **Portuguese (Brazil)**, switchable with one click
 - Works on **Windows, macOS and Linux**

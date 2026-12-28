@@ -3,7 +3,7 @@ Servidor local do gh-repo-review.
 
 Serve a página em http://localhost:<porta> e executa as ações pedidas por ela:
 salvar revisão, escolher pasta, clonar, arquivar, desarquivar, transferir para a organização,
-devolver para a sua conta, liberar/tirar do time dev, excluir e relatório (via git/gh).
+devolver para a sua conta, liberar/tirar do time dev, consultar acessos, excluir e relatório (via git/gh).
 
 Uso:  python servidor.py   (ou abrir.bat / abrir.sh)
 Para parar: feche a janela ou Ctrl+C.
@@ -18,7 +18,7 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
 from config import CONFIG
-from gerar_lista import (PASTA_PROJETOS, REVISAO, buscar_repos, carregar_revisao,
+from gerar_lista import (PASTA_PROJETOS, REVISAO, buscar_repos, carregar_revisao, ler_objetos,
                          montar_dados, existe_local, gerar_html_texto, usuario_logado)
 from relatorio import registrar, gerar_relatorio
 from i18n import t, idioma_valido
@@ -262,6 +262,60 @@ def alternar_dev(repo_id, liberar):
     return ok, saida
 
 
+# Nomes antigos que a API ainda usa nas permissões de time
+NIVEL_TIME = {"pull": "read", "push": "write", "triage": "triage", "maintain": "maintain", "admin": "admin"}
+
+
+def gh_lista(caminho):
+    """Chama a API do gh (todas as páginas) e devolve a lista de objetos. Erro -> RuntimeError."""
+    res = subprocess.run(["gh", "api", caminho, "--paginate", "--jq", ".[]"],
+                         capture_output=True, text=True, encoding="utf-8")
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip())
+    return ler_objetos(res.stdout)
+
+
+def acessos(repo_id):
+    """
+    Quem acessa o repositório, com o nível final e de onde ele vem
+    (dono, owner, direto, time X ou base). Só consulta: não altera nada.
+    """
+    dono = repo_id.split("/")[0]
+    eh_org = dono.lower() != cache["dados"]["usuario"].lower()
+
+    todos = gh_lista(f"repos/{repo_id}/collaborators?affiliation=all&per_page=100")
+    diretos = {u["login"].lower() for u in gh_lista(f"repos/{repo_id}/collaborators?affiliation=direct&per_page=100")}
+
+    times, por_pessoa, owners = [], {}, set()
+    if eh_org:
+        for tm in gh_lista(f"repos/{repo_id}/teams?per_page=100"):
+            nivel = NIVEL_TIME.get(tm.get("permission"), tm.get("permission"))
+            times.append({"nome": tm["slug"], "nivel": nivel})
+            for m in gh_lista(f"orgs/{dono}/teams/{tm['slug']}/members?per_page=100"):
+                por_pessoa.setdefault(m["login"].lower(), []).append(tm["slug"])
+        try:   # só owners da organização conseguem ver essa lista
+            owners = {m["login"].lower() for m in gh_lista(f"orgs/{dono}/members?role=admin&per_page=100")}
+        except RuntimeError:
+            pass
+
+    pessoas = []
+    for u in todos:
+        login = u["login"].lower()
+        origem = []
+        if not eh_org and login == dono.lower():
+            origem.append("dono")
+        if login in owners:
+            origem.append("owner")
+        if login in diretos and not (not eh_org and login == dono.lower()):
+            origem.append("direto")
+        origem += [f"time:{s}" for s in por_pessoa.get(login, [])]
+        if not origem and eh_org:
+            origem.append("base")
+        pessoas.append({"login": u["login"], "nivel": u.get("role_name") or "", "origem": origem})
+    return {"pessoas": sorted(pessoas, key=lambda p: p["login"].lower()),
+            "times": sorted(times, key=lambda x: x["nome"])}
+
+
 def aplicar(revisao):
     """Arquiva, libera/tira do time dev, transfere, devolve e exclui no GitHub. Devolve o resultado de cada um."""
     salvar_revisao(revisao)
@@ -341,6 +395,11 @@ class Manipulador(BaseHTTPRequestHandler):
             elif self.path == "/api/clonar":
                 ok, texto = clonar(corpo["id"], corpo["pasta"])
                 resposta = {"ok": ok, "msg": texto}
+            elif self.path == "/api/acessos":
+                try:
+                    resposta = {"ok": True, **acessos(corpo["id"])}
+                except RuntimeError as e:
+                    resposta = {"ok": False, "msg": str(e)}
             elif self.path == "/api/desarquivar":
                 ok, texto = desarquivar(corpo["id"])
                 resposta = {"ok": ok, "msg": texto}
